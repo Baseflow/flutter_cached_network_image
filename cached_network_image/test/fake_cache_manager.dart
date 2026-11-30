@@ -56,6 +56,66 @@ class FakeCacheManager extends Mock implements CacheManager {
     );
   }
 
+  void returnsMissingFileOnce(String url, List<int> imageData) {
+    final directory = MemoryFileSystem().systemTempDirectory;
+    final missingFile = directory.childFile('missing.jpg');
+    final file = directory.childFile('test.jpg');
+    file.writeAsBytesSync(imageData);
+
+    var calls = 0;
+    when(
+      () => getFileStream(
+        url,
+        key: any(named: 'key'),
+        headers: any(named: 'headers'),
+        withProgress: any(named: 'withProgress'),
+      ),
+    ).thenAnswer((_) {
+      calls++;
+      return Stream.value(
+        FileInfo(
+          calls == 1 ? missingFile : file,
+          FileSource.Cache,
+          DateTime.now().add(const Duration(days: 1)),
+          url,
+        ),
+      );
+    });
+    when(() => removeFile(url)).thenAnswer((_) async {});
+  }
+
+  void returnsExpiredThenRefreshed(
+    String url,
+    List<int> imageData,
+    Future<void> refresh,
+  ) {
+    final file = MemoryFileSystem().systemTempDirectory.childFile('test.jpg');
+    file.writeAsBytesSync(imageData);
+
+    when(
+      () => getFileStream(
+        url,
+        key: any(named: 'key'),
+        headers: any(named: 'headers'),
+        withProgress: any(named: 'withProgress'),
+      ),
+    ).thenAnswer((_) async* {
+      yield FileInfo(
+        file,
+        FileSource.Cache,
+        DateTime.now().subtract(const Duration(days: 1)),
+        url,
+      );
+      await refresh;
+      yield FileInfo(
+        file,
+        FileSource.Online,
+        DateTime.now().add(const Duration(days: 1)),
+        url,
+      );
+    });
+  }
+
   Stream<FileResponse> _createResultStream(
     String url,
     List<Uint8List> chunks,
