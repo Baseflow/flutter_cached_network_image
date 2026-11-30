@@ -1,3 +1,7 @@
+## [4.1.1] - 2026-11-30
+
+* Reload an image once when its cached file was deleted before it could be read, instead of failing with a `PathNotFoundException` ([#1027](https://github.com/Baseflow/flutter_cached_network_image/issues/1027))
+
 ## [4.1.0] - 2026-11-11
 
 * Allow `evictFromCache` to match `minFrameDuration` and custom cache keys when evicting memory entries.

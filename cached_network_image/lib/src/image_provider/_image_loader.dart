@@ -111,7 +111,7 @@ class ImageLoader implements platform.ImageLoader {
                 withProgress: true,
                 headers: headers,
                 key: cacheKey,
-            );
+              );
 
         bool shouldRetry = false;
         await for (final result in stream) {
@@ -129,7 +129,6 @@ class ImageLoader implements platform.ImageLoader {
               final bytes = await file.readAsBytes();
               final decoded = await decode(bytes);
               yield decoded;
-              return;
             } on FileSystemException catch (error) {
               if (_isFileMissing(error) && attempt == 0) {
                 shouldRetry = true;
