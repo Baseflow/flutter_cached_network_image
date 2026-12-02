@@ -1,3 +1,7 @@
+## [4.1.1] - 2026-12-01
+
+* Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
+
 ## [4.1.0] - 2026-11-11
 
 * Allow `evictFromCache` to match `minFrameDuration` and custom cache keys when evicting memory entries.
