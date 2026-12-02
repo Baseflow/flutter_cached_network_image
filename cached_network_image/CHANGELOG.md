@@ -1,3 +1,7 @@
+## [4.2.0] - 2026-12-02
+
+* Add SVG image decoding and in-memory LRU caching support on IO platforms via `flutter_svg`.
+
 ## [4.1.1] - 2026-12-01
 
 * Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
