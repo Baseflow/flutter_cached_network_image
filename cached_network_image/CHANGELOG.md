@@ -1,3 +1,7 @@
+## [4.1.2] - 2026-12-02
+
+* A finished animation with a finite loop count keeps its last frame when a listener is re-added, instead of showing its first frame
+
 ## [4.1.1] - 2026-12-01
 
 * Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
