@@ -464,6 +464,43 @@ void main() {
     expect(refresh.disposeCount, 1);
   });
 
+  testWidgets('completed play-once animation keeps its last frame on resume', (
+    tester,
+  ) async {
+    final images = <ImageInfo>[];
+    final fixture = AnimatedCompleterFixture(
+      onImage: (image) => images.add(image.clone()),
+    );
+    fixture.codec.repetitionCount = 0;
+    final handle = fixture.completer.keepAlive();
+    await tester.idle();
+    fixture.codec.completeNextFrame(
+      FakeFrameInfo(const Duration(milliseconds: 200), image20x10.clone()),
+    );
+    await tester.idle();
+    await tester.pump();
+    fixture.codec.completeNextFrame(
+      FakeFrameInfo(const Duration(milliseconds: 200), image200x100.clone()),
+    );
+    await tester.idle();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(fixture.emittedImages, 2);
+
+    fixture.completer.removeListener(fixture.listener);
+    fixture.completer.addListener(fixture.listener);
+    await tester.idle();
+    expect(fixture.codec.numFramesAsked, 2);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(images.last.image.isCloneOf(image200x100), true);
+    for (final image in images) {
+      image.dispose();
+    }
+    fixture.completer.removeListener(fixture.listener);
+    handle.dispose();
+    expect(fixture.codec.disposeCount, 1);
+  });
+
   for (final pendingIsActive in [false, true]) {
     testWidgets(
       'repeated pending codec is disposed once (active: $pendingIsActive)',
