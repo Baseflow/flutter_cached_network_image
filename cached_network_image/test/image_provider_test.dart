@@ -327,6 +327,75 @@ void main() {
 
     expect((await imageInfo.future).debugLabel, url);
   }, skip: isBrowser); // Browser loads images through <img> not Http.
+
+  test('Reloads once when the cached file is missing', () async {
+    final url = 'missing-cached-file';
+    cacheManager.returnsMissingFileOnce(url, kTransparentImage);
+
+    final ImageProvider imageProvider = CachedNetworkImageProvider(
+      url,
+      cacheManager: cacheManager,
+    );
+    final result = imageProvider.resolve(ImageConfiguration.empty);
+    final imageAvailable = Completer<void>();
+    result.addListener(
+      ImageStreamListener(
+        (ImageInfo image, bool synchronousCall) {
+          imageAvailable.complete();
+        },
+        onError: (Object error, StackTrace? stackTrace) {
+          imageAvailable.completeError(error, stackTrace);
+        },
+      ),
+    );
+
+    await imageAvailable.future;
+    verify(() => cacheManager.removeFile(url)).called(1);
+    verify(
+      () => cacheManager.getFileStream(
+        url,
+        key: any(named: 'key'),
+        headers: any(named: 'headers'),
+        withProgress: any(named: 'withProgress'),
+      ),
+    ).called(2);
+  }, skip: isBrowser); // Browser loads images through <img> not Http.
+
+  test('Shows the refreshed image after an expired cached image', () async {
+    final url = 'expired-cached-file';
+    final cachedImage = Completer<void>();
+    cacheManager.returnsExpiredThenRefreshed(
+      url,
+      kTransparentImage,
+      cachedImage.future,
+    );
+
+    final ImageProvider imageProvider = CachedNetworkImageProvider(
+      url,
+      cacheManager: cacheManager,
+    );
+    final result = imageProvider.resolve(ImageConfiguration.empty);
+    final refreshedImage = Completer<void>();
+    var images = 0;
+    result.addListener(
+      ImageStreamListener(
+        (ImageInfo image, bool synchronousCall) {
+          images++;
+          if (images == 1) {
+            cachedImage.complete();
+          }
+          if (images == 2) {
+            refreshedImage.complete();
+          }
+        },
+        onError: (Object error, StackTrace? stackTrace) {
+          refreshedImage.completeError(error, stackTrace);
+        },
+      ),
+    );
+
+    await refreshedImage.future.timeout(const Duration(seconds: 5));
+  }, skip: isBrowser); // Browser loads images through <img> not Http.
 }
 
 class FakeCodec implements Codec {
