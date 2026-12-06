@@ -1,6 +1,10 @@
-## [4.1.1] - 2026-11-30
+## [4.1.2] - 2026-12-06
 
 * Reload an image once when its cached file was deleted before it could be read, instead of failing with a `PathNotFoundException` ([#1027](https://github.com/Baseflow/flutter_cached_network_image/issues/1027))
+
+## [4.1.1] - 2026-12-01
+
+* Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
 
 ## [4.1.0] - 2026-11-11
 
