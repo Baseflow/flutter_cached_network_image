@@ -54,7 +54,10 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
     );
     if (chunkEvents != null) {
       _chunkSubscription = chunkEvents.listen(
-        reportImageChunkEvent,
+        (event) {
+          _hasReportedChunkEvents = true;
+          reportImageChunkEvent(event);
+        },
         onError: (Object error, StackTrace stack) {
           reportError(
             context: ErrorDescription('loading an image'),
@@ -78,6 +81,8 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
   /// frames. Values at or below 10ms never shorten a frame.
   /// {@endtemplate}
   final Duration? minFrameDuration;
+
+  bool _hasReportedChunkEvents = false;
 
   ui.Codec? _codec;
   ui.Codec? _nextImageCodec;
@@ -283,3 +288,14 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
     _codec = null;
   }
 }
+
+/// Whether [completer] has reported an [ImageChunkEvent].
+///
+/// Package internal: the library export hides it. On IO and on web with
+/// HttpGet, chunk events come from the cache manager's `DownloadProgress`,
+/// which flutter_cache_manager dispatches only when the file is not in the
+/// cache (`CacheManager.getFileStream`). So false at the first frame means the
+/// image was read from the disk cache. With HtmlImage on web the browser
+/// reports chunk events, and they say nothing about the cache.
+bool reportedChunkEvents(MultiImageStreamCompleter completer) =>
+    completer._hasReportedChunkEvents;

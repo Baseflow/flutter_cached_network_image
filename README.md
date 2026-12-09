@@ -58,6 +58,19 @@ CachedNetworkImage(
 ),
 ```
 
+### Fade on cached images
+
+An image read from the disk cache shows at full opacity as soon as it is
+decoded, without the placeholder cross-fade a download gets (on IO, and on web
+with `ImageRenderMethodForWeb.HttpGet`). The placeholder still shows while the
+file is decoded. Set `fadeOnDiskCacheHit: true` to fade disk cache hits in like
+downloads. With `useOldImageOnUrlChange: true`, a new image that replaces one
+already shown keeps the cross-fade.
+
+In long lists, pass `memCacheWidth` or `memCacheHeight` near the displayed
+size. Full-size decodes fill the memory cache quickly, and each image evicted
+from it has to be read and decoded from disk again while scrolling.
+
 ### Animated image timing
 
 `minFrameDuration` is an opt-in setting on `CachedNetworkImage` and

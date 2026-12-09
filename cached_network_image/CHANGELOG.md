@@ -1,3 +1,9 @@
+## [4.2.0] - 2026-12-08
+
+* On IO and on web with `ImageRenderMethodForWeb.HttpGet`, an image read from the disk cache no longer fades in from the placeholder or progress indicator: it shows at full opacity as soon as it is decoded. The placeholder still shows during the decode. Downloads still fade in, and with `useOldImageOnUrlChange` a new image that replaces one already shown still cross-fades. Fixes [#164](https://github.com/Baseflow/flutter_cached_network_image/issues/164).
+* Add `fadeOnDiskCacheHit` to `CachedNetworkImage` (default `false`) to keep the fade for disk cache hits.
+* A download is recognized by its `DownloadProgress`, which `CacheManager.getFileStream` reports only when the file is not in the cache. A custom `BaseCacheManager` that downloads without reporting `DownloadProgress` now shows its downloads without a fade; set `fadeOnDiskCacheHit: true` to keep it.
+
 ## [4.1.1] - 2026-12-01
 
 * Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.

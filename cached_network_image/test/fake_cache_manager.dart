@@ -31,6 +31,7 @@ class FakeCacheManager extends Mock implements CacheManager {
     String url,
     List<int> imageData, {
     Duration? delayBetweenChunks,
+    FileSource source = FileSource.Online,
   }) {
     const chunkSize = 8;
     final chunks = <Uint8List>[
@@ -46,7 +47,13 @@ class FakeCacheManager extends Mock implements CacheManager {
         withProgress: any(named: 'withProgress'),
       ),
     ).thenAnswer(
-      (_) => _createResultStream(url, chunks, imageData, delayBetweenChunks),
+      (_) => _createResultStream(
+        url,
+        chunks,
+        imageData,
+        delayBetweenChunks,
+        source,
+      ),
     );
 
     return ExpectedData(
@@ -61,10 +68,13 @@ class FakeCacheManager extends Mock implements CacheManager {
     List<Uint8List> chunks,
     List<int> imageData,
     Duration? delayBetweenChunks,
+    FileSource source,
   ) async* {
     final totalSize = imageData.length;
     var downloaded = 0;
-    for (final chunk in chunks) {
+    // A disk cache hit yields the file without any download progress, like
+    // CacheManager.getFileStream does for a file that has not expired.
+    for (final chunk in source == FileSource.Online ? chunks : <Uint8List>[]) {
       downloaded += chunk.length;
       if (delayBetweenChunks != null) {
         await Future<void>.delayed(delayBetweenChunks);
@@ -75,7 +85,7 @@ class FakeCacheManager extends Mock implements CacheManager {
     await file.writeAsBytes(imageData);
     yield FileInfo(
       file,
-      FileSource.Online,
+      source,
       DateTime.now().add(const Duration(days: 1)),
       url,
     );
@@ -87,6 +97,7 @@ class FakeImageCacheManager extends Mock implements ImageCacheManager {
     String url,
     List<int> imageData, {
     Duration? delayBetweenChunks,
+    FileSource source = FileSource.Online,
   }) {
     const chunkSize = 8;
     final chunks = <Uint8List>[
@@ -104,7 +115,13 @@ class FakeImageCacheManager extends Mock implements ImageCacheManager {
         maxWidth: any(named: 'maxWidth'),
       ),
     ).thenAnswer(
-      (_) => _createResultStream(url, chunks, imageData, delayBetweenChunks),
+      (_) => _createResultStream(
+        url,
+        chunks,
+        imageData,
+        delayBetweenChunks,
+        source,
+      ),
     );
 
     return ExpectedData(
@@ -119,10 +136,13 @@ class FakeImageCacheManager extends Mock implements ImageCacheManager {
     List<Uint8List> chunks,
     List<int> imageData,
     Duration? delayBetweenChunks,
+    FileSource source,
   ) async* {
     final totalSize = imageData.length;
     var downloaded = 0;
-    for (final chunk in chunks) {
+    // A disk cache hit yields the file without any download progress, like
+    // CacheManager.getFileStream does for a file that has not expired.
+    for (final chunk in source == FileSource.Online ? chunks : <Uint8List>[]) {
       downloaded += chunk.length;
       if (delayBetweenChunks != null) {
         await Future<void>.delayed(delayBetweenChunks);
@@ -133,7 +153,7 @@ class FakeImageCacheManager extends Mock implements ImageCacheManager {
     await file.writeAsBytes(imageData);
     yield FileInfo(
       file,
-      FileSource.Online,
+      source,
       DateTime.now().add(const Duration(days: 1)),
       url,
     );

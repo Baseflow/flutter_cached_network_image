@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/src/disk_cache_fade.dart';
 import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widgets.dart';
@@ -91,13 +92,33 @@ class CachedNetworkImage extends StatelessWidget {
   final Duration? placeholderFadeInDuration;
 
   /// The duration of the fade-out animation for the [placeholder].
+  ///
+  /// Skipped for a disk cache hit, like [fadeInDuration].
   final Duration? fadeOutDuration;
 
   /// The curve of the fade-out animation for the [placeholder].
   final Curve fadeOutCurve;
 
   /// The duration of the fade-in animation for the [imageUrl].
+  ///
+  /// An image already in the memory cache shows in the first frame without a
+  /// fade. An image read from the disk cache also skips the fade: it shows at
+  /// full opacity as soon as it is decoded, so the placeholder stays only for
+  /// the decode. This holds on IO and on web with
+  /// [ImageRenderMethodForWeb.HttpGet]; with
+  /// [ImageRenderMethodForWeb.HtmlImage] the browser loads the image and a
+  /// disk cache hit cannot be detected, so it fades in like a download.
+  ///
+  /// The fade still runs for a download, and for a new image that replaces
+  /// one already shown when [useOldImageOnUrlChange] is true. Set
+  /// [fadeOnDiskCacheHit] to fade disk cache hits in as well.
   final Duration fadeInDuration;
+
+  /// Whether an image read from the disk cache fades in like a download.
+  ///
+  /// Defaults to false: a disk cache hit shows as soon as it is decoded. See
+  /// [fadeInDuration].
+  final bool fadeOnDiskCacheHit;
 
   /// The curve of the fade-in animation for the [imageUrl].
   final Curve fadeInCurve;
@@ -227,6 +248,7 @@ class CachedNetworkImage extends StatelessWidget {
     this.fadeOutCurve = Curves.easeOut,
     this.fadeInDuration = const Duration(milliseconds: 500),
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOnDiskCacheHit = false,
     this.width,
     this.height,
     this.fit,
@@ -279,15 +301,15 @@ class CachedNetworkImage extends StatelessWidget {
       octoPlaceholderBuilder = (context) => Container();
     }
 
-    return OctoImage(
+    Widget octoImage({required bool fade}) => OctoImage(
       image: _image,
       imageBuilder: imageBuilder != null ? _octoImageBuilder : null,
       placeholderBuilder: octoPlaceholderBuilder,
       progressIndicatorBuilder: octoProgressIndicatorBuilder,
       errorBuilder: errorWidget != null ? _octoErrorBuilder : null,
-      fadeOutDuration: fadeOutDuration,
+      fadeOutDuration: fade ? fadeOutDuration : Duration.zero,
       fadeOutCurve: fadeOutCurve,
-      fadeInDuration: fadeInDuration,
+      fadeInDuration: fade ? fadeInDuration : Duration.zero,
       fadeInCurve: fadeInCurve,
       width: width,
       height: height,
@@ -302,6 +324,17 @@ class CachedNetworkImage extends StatelessWidget {
       gaplessPlayback: useOldImageOnUrlChange,
       memCacheWidth: memCacheWidth,
       memCacheHeight: memCacheHeight,
+    );
+
+    if (fadeOnDiskCacheHit ||
+        !detectsDiskCacheHits(_image.imageRenderMethodForWeb)) {
+      return octoImage(fade: true);
+    }
+    return DiskCacheFade(
+      // The provider OctoImage resolves, so both share one ImageStream.
+      image: ResizeImage.resizeIfNeeded(memCacheWidth, memCacheHeight, _image),
+      gaplessPlayback: useOldImageOnUrlChange,
+      builder: (context, fade) => octoImage(fade: fade),
     );
   }
 
