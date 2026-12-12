@@ -21,7 +21,6 @@ A flutter library to show images from the internet and keep them in the cache di
 
 ## How to use
 The CachedNetworkImage can be used directly or through the ImageProvider.
-Both the CachedNetworkImage as CachedNetworkImageProvider have minimal support for web. It currently doesn't include caching.
 
 With a placeholder:
 ```dart
@@ -63,6 +62,33 @@ CachedNetworkImage(
   placeholder: (context, url) => CircularProgressIndicator(),
   errorWidget: (context, url, error) => Icon(Icons.error),
 ),
+```
+
+### Decoding smaller images on the web
+
+The default web renderer (`HtmlImage`) uses the browser's image loading and
+caching. It ignores `memCacheWidth` and `memCacheHeight`, so even a small
+avatar can occupy memory at its original resolution.
+
+To request an 80 × 80 pixel decode for a 40 × 40 logical pixel avatar on a
+2× display, use `HttpGet`. This routes the download through the cache manager
+and requires the server to allow CORS for cross-origin requests. Declare
+`cached_network_image_platform_interface` as a direct dependency to import
+the render method.
+
+```dart
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
+
+CachedNetworkImage avatar(String url) => CachedNetworkImage(
+  imageUrl: url,
+  width: 40,
+  height: 40,
+  memCacheWidth: 80,
+  memCacheHeight: 80,
+  imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
+);
 ```
 
 ### Animated image timing
