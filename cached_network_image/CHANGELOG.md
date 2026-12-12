@@ -1,3 +1,7 @@
+## [4.1.2] - 2026-12-12
+
+* Document how to use `memCacheWidth` and `memCacheHeight` on the web with `HttpGet`.
+
 ## [4.1.1] - 2026-12-01
 
 * Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
