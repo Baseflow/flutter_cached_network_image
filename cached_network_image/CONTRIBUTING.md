@@ -22,10 +22,11 @@ This is a monorepo holding three published packages plus an example app:
 
 There is no Melos and no root `pubspec.yaml`, so every command below runs from
 inside the package you are changing. **Scope your pull request to one
-package** — the only exception is a change to the platform interface, which
-almost always has to be applied to both implementations in the same pull
-request. See [AGENTS.md](../AGENTS.md) for the architecture and the full
-development reference.
+package.** The only exception is a change to an `ImageLoader` method signature,
+which has to be applied to all three packages in the same pull request (see
+[Changes that span more than one package](#changes-that-span-more-than-one-package)).
+See [AGENTS.md](../AGENTS.md) for the architecture and the full development
+reference.
 
 Setting up your development environment
 ---------------------------------------
@@ -78,3 +79,24 @@ Send us your pull request:
 Please make sure you have solved all warnings and errors reported by static
 analysis and that you fill in the full pull request template. Failing to do so
 will result in us asking you to fix it.
+
+Changes that span more than one package
+---------------------------------------
+
+Open one pull request per package. Each package has its own version and is
+released on its own, so maintainers need to merge and publish them one at a time.
+Skip any package your change does not touch.
+
+ 1. `cached_network_image_platform_interface`. The other packages depend on it, so it is merged and published first.
+ 2. `cached_network_image_web`. If it uses something new from the platform interface, raise its `cached_network_image_platform_interface` constraint to the version that added it.
+ 3. `cached_network_image`, the app-facing package. Raise its constraints to the new versions from steps 1 and 2. Check new major versions in particular: `^5.0.0` does not allow `6.0.0`.
+
+You can open the later pull requests as drafts while you wait. One that uses an
+unpublished API fails CI until the package it needs is on pub.dev. Describe the
+whole change in the first pull request and link the others to it.
+
+The only exception is a change to an `ImageLoader` method signature. Each package
+has its own `ImageLoader` class, the three have to match at compile time, and the
+separate CI jobs do not catch a mismatch. Change all three packages in one pull
+request, bump the version and add a changelog entry in each, and raise the
+constraints between them to the new versions.
