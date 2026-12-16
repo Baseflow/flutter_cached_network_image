@@ -1,3 +1,7 @@
+## [4.1.2] - 2026-12-16
+
+* Lower `material_ui` to `^1.2.0`, so the package resolves again on Flutter 3.44. `material_ui` 1.3.0 is retracted and later versions require Flutter 3.47.
+
 ## [4.1.1] - 2026-12-01
 
 * Update the example app to Gradle 9.9.2 and Android Gradle Plugin 9.3.1 so it builds on Flutter 3.50.
