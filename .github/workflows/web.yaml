@@ -1,18 +1,15 @@
 name: web
 
-# Controls when the action will run. Triggers the workflow on push or pull request
-# events but only for the main branch
+# Controls when the action will run. Triggers the workflow on pushes to the main
+# branch. Pull requests are checked by ci.yaml.
 on:
   push:
     branches: [main]
     paths:
       - "cached_network_image_web/**"
       - ".github/workflows/web.yaml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "cached_network_image_web/**"
-      - ".github/workflows/web.yaml"
+  # Called by ci.yaml for pull requests.
+  workflow_call:
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:

@@ -1,0 +1,106 @@
+name: ci
+
+# Single entry point for pull requests. It always starts, and each package is
+# only checked when its own files or the workflows that check it changed.
+# `ci-result` reports on every pull request, also when all packages are skipped.
+on:
+  pull_request:
+    branches: [main]
+
+# The called workflows inherit these. paths-filter reads the changed files of a
+# pull request through the API.
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app_facing: ${{ steps.filter.outputs.app_facing }}
+      platform_interface: ${{ steps.filter.outputs.platform_interface }}
+      platform_web: ${{ steps.filter.outputs.platform_web }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          # Each package resolves its siblings from pub.dev, so it only needs
+          # checking when its own files or its workflows changed.
+          filters: |
+            app_facing:
+              - 'cached_network_image/**'
+              - '.github/workflows/app_facing_package.yaml'
+              - '.github/workflows/app_facing_checks.yaml'
+              - '.github/workflows/ci.yaml'
+            platform_interface:
+              - 'cached_network_image_platform_interface/**'
+              - '.github/workflows/platform_interface.yaml'
+              - '.github/workflows/platform_interface_checks.yaml'
+              - '.github/workflows/ci.yaml'
+            platform_web:
+              - 'cached_network_image_web/**'
+              - '.github/workflows/platform_web.yaml'
+              - '.github/workflows/platform_web_checks.yaml'
+              - '.github/workflows/ci.yaml'
+            web:
+              - 'cached_network_image_web/**'
+              - '.github/workflows/web.yaml'
+              - '.github/workflows/ci.yaml'
+
+  app_facing:
+    needs: changes
+    if: needs.changes.outputs.app_facing == 'true'
+    uses: ./.github/workflows/app_facing_checks.yaml
+
+  platform_interface:
+    needs: changes
+    if: needs.changes.outputs.platform_interface == 'true'
+    uses: ./.github/workflows/platform_interface_checks.yaml
+
+  platform_web:
+    needs: changes
+    if: needs.changes.outputs.platform_web == 'true'
+    uses: ./.github/workflows/platform_web_checks.yaml
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/web.yaml
+
+  # The only check that branch protection needs to require. A skipped job is fine,
+  # a failed or cancelled one is not.
+  ci-result:
+    needs: [changes, app_facing, platform_interface, platform_web, web]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  # Reports the outcome of `ci-result` under the check names that branch
+  # protection required before `ci-result` existed. Remove this job once
+  # `ci-result` is the required check.
+  legacy-checks:
+    name: ${{ matrix.check }}
+    needs: ci-result
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - Format
+          - Analyze
+          - Unit-tests
+          - Build Android App
+          - Build iOS App
+          - Build macOS App
+          - Build Windows App
+          - Build Linux App
+          - Build Web App
+    steps:
+      - name: Fail when ci-result did not succeed
+        if: needs.ci-result.result != 'success'
+        run: exit 1
