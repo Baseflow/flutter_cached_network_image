@@ -260,10 +260,6 @@ origin    git@github.com:<your_name>/flutter_cached_network_image.git   # your f
 upstream  git@github.com:Baseflow/flutter_cached_network_image.git      # official repo (fetch here)
 ```
 
-`cached_network_image/CONTRIBUTING.md` still tells you to branch from
-`upstream/develop` and to check formatting with `flutter format .`. Both are
-wrong; this file is the one to follow.
-
 ## Commands
 
 Run from the package you are editing.
