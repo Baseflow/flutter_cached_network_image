@@ -28,7 +28,7 @@ Both sit inside the app-facing package rather than at the repository root.
 
 - Basic Dart and Flutter knowledge
 - A working Flutter SDK installation, stable channel. **No workflow pins a
-  version.** All four install Flutter with `subosito/flutter-action@v2` at
+  version.** They all install Flutter with `subosito/flutter-action@v2` at
   `channel: "stable"`, so CI runs whatever stable resolves to on the day. The only
   floor committed anywhere is the pubspec constraint, `sdk: ^3.12.0` and
   `flutter: '>=3.44.0'`, identical in all three packages.
@@ -169,6 +169,22 @@ Persistence and durability are `flutter_cache_manager`'s concern, not this repo'
 
 ### CI map
 
+Pull requests enter through `.github/workflows/ci.yaml`. It always starts, its
+`changes` job finds out which packages the pull request touches, and it calls the
+checks of those packages only. A change to a workflow file also runs the checks
+that workflow affects. `ci-result` passes when every job succeeded or was skipped,
+and fails when one failed or was cancelled, so it is the one check that branch
+protection needs. `legacy-checks` repeats that result under the older check names
+(`Format`, `Build Android App` and so on) until branch protection requires
+`ci-result` instead.
+
+The workflows below start on pushes to `main` that touch their package, and on
+their publish tag. The first three keep their check jobs in a reusable file that
+`ci.yaml` calls too: `app_facing_checks.yaml`, `platform_interface_checks.yaml` and
+`platform_web_checks.yaml`. `ci.yaml` calls `web.yaml` directly. A new check
+job for a package belongs in its `*_checks.yaml` file, so that both the pull request
+and the release wait for it.
+
 | Workflow | Package | Jobs | Publish tag ([exact trigger](#releases)) |
 |---|---|---|---|
 | `.github/workflows/app_facing_package.yaml` | `cached_network_image` | format, analyze, tests (`--coverage`), plus example builds for android, ios, macos, windows, linux, web | `v*` |
@@ -179,13 +195,14 @@ Persistence and durability are `flutter_cache_manager`'s concern, not this repo'
 Two consequences worth knowing before you rely on CI:
 
 - **The web package publishes without running tests.** `platform_web.yaml`'s
-  publish job is gated on `needs: [format, analyze]` only, because its tests job is
-  commented out. The single thing that ever executes those tests is `web.yaml`,
-  which has no publish job. Run the web tests by hand before tagging `web-v*`.
-- `web.yaml` and `platform_web.yaml` both fire on `cached_network_image_web/**`,
+  publish job waits for format and analyze only, because the tests job in
+  `platform_web_checks.yaml` is commented out. The single thing that ever executes
+  those tests is `web.yaml`, which has no publish job. Run the web tests by hand
+  before tagging `web-v*`.
+- `web.yaml` and `platform_web.yaml` both cover `cached_network_image_web/**`,
   so every web pull request runs format and analyze twice.
 
-All four workflows are `branches: [main]`. A pull request targeting any other
+All workflows are `branches: [main]`. A pull request targeting any other
 branch gets no CI at all.
 
 ## Where to make changes
@@ -378,8 +395,8 @@ packages agree with each other, not that the published graph resolves.
 ## Pull request workflow
 
 **`main` is the branch of record.** Branch from the latest `main`, open every pull
-request against `main`, and rebase onto `main` before submitting. All four
-workflows build `main` only, so a pull request against anything else gets no CI.
+request against `main`, and rebase onto `main` before submitting. CI runs
+for `main` only, so a pull request against anything else gets no CI.
 `develop` is a leftover from an earlier branch layout: it is not maintained, and
 must not be branched from or targeted.
 
