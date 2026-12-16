@@ -1,19 +1,62 @@
 version: 2
-enable-beta-ecosystems: true
+
+# One pull request per package per month.
+multi-ecosystem-groups:
+  cached_network_image_platform_interface:
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "[cached_network_image_platform_interface]"
+  cached_network_image_web:
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "[cached_network_image_web]"
+  cached_network_image:
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "[cached_network_image]"
+
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns: ["*"]
+    # Workflows pin major tags, which already pick up minor and patch releases.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  # cached_network_image_platform_interface
   - package-ecosystem: "pub"
-    directory: "/cached_network_image/"
-    schedule:
-      interval: "daily"
+    directory: "/cached_network_image_platform_interface"
+    patterns: ["*"]
+    multi-ecosystem-group: "cached_network_image_platform_interface"
+
+  # cached_network_image_web
   - package-ecosystem: "pub"
-    directory: "/cached_network_image_platform_interface/"
-    schedule:
-      interval: "daily"
+    directory: "/cached_network_image_web"
+    patterns: ["*"]
+    multi-ecosystem-group: "cached_network_image_web"
+
+  # cached_network_image
   - package-ecosystem: "pub"
-    directory: "/cached_network_image_web/"
-    schedule:
-      interval: "daily"
+    directory: "/cached_network_image"
+    patterns: ["*"]
+    multi-ecosystem-group: "cached_network_image"
+  - package-ecosystem: "pub"
+    directory: "/cached_network_image/example"
+    patterns: ["*"]
+    multi-ecosystem-group: "cached_network_image"
+  - package-ecosystem: "gradle"
+    directory: "/cached_network_image/example/android"
+    patterns: ["*"]
+    multi-ecosystem-group: "cached_network_image"
+    ignore:
+      - dependency-name: "dev.flutter.flutter-plugin-loader"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
