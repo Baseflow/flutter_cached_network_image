@@ -1,3 +1,7 @@
+## [2.0.6] - 2026-12-16
+
+* Lower `material_ui` to `^1.2.0`, so this version resolves on Flutter 3.44. `material_ui` 1.3.0 is retracted and later versions require Flutter 3.47.
+
 ## [2.0.5] - 2026-11-10
 
 * Bump `flutter_cache_manager` to `^3.5.0`
