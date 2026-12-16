@@ -196,18 +196,15 @@ branch gets no CI at all.
 | Provider lifecycle, cache key, `evictImage` | `cached_network_image/lib/src/image_provider/cached_network_image_provider.dart` |
 | IO fetch, decode and resize | `cached_network_image/lib/src/image_provider/_image_loader.dart` |
 | Web fetch and decode, `HtmlImage` against `HttpGet` | `cached_network_image_web/lib/` |
-| Any type shared by IO and web | `cached_network_image_platform_interface/lib/`, **and mirrored into both implementations in the same PR** |
+| Any type shared by IO and web | `cached_network_image_platform_interface/lib/`. **Mirror an `ImageLoader` signature change into both implementations in the same PR**; split anything else as described in [Changes that span packages](#changes-that-span-packages) |
 | Download, disk cache, TTL, eviction, cache metadata | `Baseflow/flutter_cache_manager`, not here |
 
 **One package per pull request.** Scope every PR to a single package — its
 `pubspec.yaml` version bump and `CHANGELOG.md` entry travel with it in the same
 PR (see [Pull request workflow](#pull-request-workflow)). The only exception is
-a signature change to `ImageLoader`: that one still has to land in
-`cached_network_image_platform_interface` and both implementations in the same
-PR, per the row above, because nothing in either package's own CI job would
-catch the other half breaking. When a PR is that exception, bump the version
-and `CHANGELOG.md` for every package it touches, and update the sibling
-version constraint in the dependents' `pubspec.yaml` to match.
+a signature change to `ImageLoader`, which lands in all three packages in one PR.
+For that exception, and for the order of the PRs when any other change touches
+several packages, see [Changes that span packages](#changes-that-span-packages).
 
 Things to know before changing the loaders:
 
@@ -262,10 +259,6 @@ Expected remotes after setup:
 origin    git@github.com:<your_name>/flutter_cached_network_image.git   # your fork (push here)
 upstream  git@github.com:Baseflow/flutter_cached_network_image.git      # official repo (fetch here)
 ```
-
-`cached_network_image/CONTRIBUTING.md` still tells you to branch from
-`upstream/develop` and to check formatting with `flutter format .`. Both are
-wrong; this file is the one to follow.
 
 ## Commands
 
@@ -410,6 +403,37 @@ through a reviewed pull request; nobody pushes to `main` directly.
 Keep public API changes additive and non-breaking where possible; breaking changes
 need a clear major-version plan and README/CHANGELOG callouts.
 
+### Changes that span packages
+
+Open one pull request per package and skip any package the change does not touch.
+Merge and publish them in this order:
+
+1. `cached_network_image_platform_interface`. The other packages depend on it.
+2. `cached_network_image_web`. If it uses something new from the platform
+   interface, raise its `cached_network_image_platform_interface` constraint to
+   the version that added it.
+3. `cached_network_image`, the app-facing package. Raise its constraints to the
+   new versions from steps 1 and 2. Check new major versions in particular:
+   `^5.0.0` does not allow `6.0.0`.
+
+While preparing them:
+
+- Don't put two packages in one pull request to get CI green. A pull request that
+  uses an unpublished API fails CI until the package it needs is on pub.dev. Keep
+  it a draft until then.
+- Never commit path overrides (`dependency_overrides` or `pubspec_overrides.yaml`).
+- Don't raise a constraint to a version that is not on pub.dev yet.
+- List the merge order in each pull request body. Describe the whole change in the
+  first pull request and link the others to it.
+
+**The only exception is an `ImageLoader` signature change.** The three
+`ImageLoader` classes have to match at compile time, and the separate CI jobs do
+not catch a mismatch (see
+[The platform interface contract](#the-platform-interface-contract)). Change all
+three packages in one pull request, bump the version and add a `CHANGELOG.md`
+entry in each, and raise the sibling constraints to the new versions, even though
+those are not on pub.dev yet. Publishing still follows the order above.
+
 ### PR description style
 
 **Hard requirement**: use the [PR template](.github/PULL_REQUEST_TEMPLATE.md)'s
@@ -442,9 +466,7 @@ The repository's own template checklist:
 - [ ] All projects build
 - [ ] Follows style guide lines
 - [ ] Relevant documentation was updated
-- [ ] Rebased onto current `develop` — **read this as `main`.** The template is
-      stale; `main` is the branch of record. Do not rebase onto `develop`, and do
-      not rewrite the template item inside an unrelated pull request.
+- [ ] Rebased onto current main
 
 And for this repo specifically:
 
