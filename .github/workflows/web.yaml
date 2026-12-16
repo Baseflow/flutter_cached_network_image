@@ -98,7 +98,9 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: "stable"
-          architecture: x64
+          # macos-latest is arm64. An x64 Flutter starts Chrome under Rosetta,
+          # which is too slow for the launch timeout in Flutter 3.50 and later.
+          architecture: arm64
           cache: true
 
       # Download all Flutter packages
