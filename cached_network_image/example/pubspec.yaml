@@ -8,7 +8,7 @@ environment:
   flutter: '>=3.44.0'
 
 dependencies:
-  baseflow_plugin_template: ^2.2.1
+  baseflow_plugin_template: ^3.0.0
   cached_network_image:
     path: ../
   flutter:
