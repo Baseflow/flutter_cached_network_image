@@ -185,6 +185,9 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
     } on Object catch (exception, stack) {
       if (_disposed || _codec != codec) return;
       _isDecoding = false;
+      // The animation stops here. Clear the timer so a refreshed codec is
+      // shown instead of waiting for the end of a loop that will not come.
+      _timer = null;
       reportError(
         context: ErrorDescription('resolving an image frame'),
         exception: exception,
@@ -192,6 +195,9 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
         informationCollector: _informationCollector,
         silent: true,
       );
+      if (!_disposed && _codec == codec && _nextImageCodec != null) {
+        _switchToNewCodec();
+      }
       return;
     }
     // Replacing the codec or disposing the completer invalidates this frame.
