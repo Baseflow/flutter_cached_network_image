@@ -111,6 +111,25 @@ void main() {
       expect(thrown, isTrue);
     });
 
+    testWidgets('errorListener leaves no pending timers when image fails', (
+      tester,
+    ) async {
+      cacheManager.throwsNotFound('error-listener-timers');
+      Object? error;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CachedNetworkImage(
+            imageUrl: 'error-listener-timers',
+            cacheManager: cacheManager,
+            errorListener: (e) => error = e,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(error, isNotNull);
+      // The test binding fails the test if a timer is still pending here.
+    });
+
     testWidgets("errorBuilder doesn't call when image doesn't fail", (
       tester,
     ) async {

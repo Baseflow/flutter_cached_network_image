@@ -27,6 +27,43 @@ class FakeCacheManager extends Mock implements CacheManager {
     );
   }
 
+  /// Serves [imageData] as a stale cached file, then [refreshedData] as its
+  /// download, or a 404 when [refreshedData] is null.
+  void returnsStale(
+    String url,
+    List<int> imageData, {
+    List<int>? refreshedData,
+  }) => _stub(url, () async* {
+    final directory = MemoryFileSystem().systemTempDirectory;
+    final stale = await directory
+        .childFile('stale.jpg')
+        .writeAsBytes(imageData);
+    yield FileInfo(stale, FileSource.Cache, DateTime.now(), url);
+    // Let the stale image reach the listeners before the refresh ends.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (refreshedData == null) {
+      throw HttpExceptionWithStatus(404, 'Not found', uri: Uri.parse(url));
+    }
+    final file = await directory
+        .childFile('new.jpg')
+        .writeAsBytes(refreshedData);
+    yield FileInfo(file, FileSource.Online, DateTime.now(), url);
+  });
+
+  /// Completes the file stream without a file or an error.
+  void returnsNothing(String url) => _stub(url, Stream.empty);
+
+  void _stub(String url, Stream<FileResponse> Function() stream) {
+    when(
+      () => getFileStream(
+        url,
+        key: any(named: 'key'),
+        headers: any(named: 'headers'),
+        withProgress: any(named: 'withProgress'),
+      ),
+    ).thenAnswer((_) => stream());
+  }
+
   ExpectedData returns(
     String url,
     List<int> imageData, {

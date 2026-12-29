@@ -1,5 +1,6 @@
-import 'dart:async' show Future, StreamController;
-import 'dart:ui' as ui show Codec;
+import 'dart:async'
+    show Future, StreamController, StreamTransformer, scheduleMicrotask;
+import 'dart:ui' as ui show Codec, FrameInfo;
 
 import 'package:cached_network_image/src/image_provider/multi_image_stream_completer.dart';
 import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
@@ -81,30 +82,11 @@ class CachedNetworkImageProvider
     DecoderBufferCallback decode,
   ) {
     final chunkEvents = StreamController<ImageChunkEvent>();
-    final imageStreamCompleter = MultiImageStreamCompleter(
-      codec: _loadBufferAsync(key, chunkEvents, decode),
-      chunkEvents: chunkEvents.stream,
-      scale: key.scale,
-      minFrameDuration: key.minFrameDuration,
-      debugLabel: key.url,
-      informationCollector: () => <DiagnosticsNode>[
-        DiagnosticsProperty<ImageProvider>('Image provider', this),
-        DiagnosticsProperty<CachedNetworkImageProvider>('Image key', key),
-      ],
+    return _createCompleter(
+      key,
+      _loadBufferAsync(key, chunkEvents, decode),
+      chunkEvents,
     );
-
-    if (errorListener != null) {
-      imageStreamCompleter.addListener(
-        ImageStreamListener(
-          (image, synchronousCall) {},
-          onError: (Object error, StackTrace? trace) {
-            errorListener?.call(error);
-          },
-        ),
-      );
-    }
-
-    return imageStreamCompleter;
   }
 
   @Deprecated('_loadBufferAsync is deprecated, use _loadImageAsync instead')
@@ -134,8 +116,60 @@ class CachedNetworkImageProvider
     ImageDecoderCallback decode,
   ) {
     final chunkEvents = StreamController<ImageChunkEvent>();
-    final imageStreamCompleter = MultiImageStreamCompleter(
-      codec: _loadImageAsync(key, chunkEvents, decode),
+    return _createCompleter(
+      key,
+      _loadImageAsync(key, chunkEvents, decode),
+      chunkEvents,
+    );
+  }
+
+  MultiImageStreamCompleter _createCompleter(
+    CachedNetworkImageProvider key,
+    Stream<ui.Codec> codec,
+    StreamController<ImageChunkEvent> chunkEvents,
+  ) {
+    final errorListener = this.errorListener;
+    // The error listener marks errors as handled, but it also keeps the
+    // completer alive. Remove it once loading is done and the first frame of
+    // every codec has decoded or failed. Later animation frames are not covered.
+    late final MultiImageStreamCompleter completer;
+    late final ImageStreamListener listener;
+    var attached = errorListener != null;
+    var loadingDone = false;
+    var unsettledCodecs = 0;
+    void maybeDetach() {
+      if (attached && loadingDone && unsettledCodecs == 0) {
+        attached = false;
+        completer.removeListener(listener);
+      }
+    }
+
+    // Deferred, so a frame error being reported still finds the listener.
+    void detachLater() => scheduleMicrotask(maybeDetach);
+
+    if (errorListener != null) {
+      codec = codec.transform(
+        StreamTransformer.fromHandlers(
+          handleData: (codec, sink) {
+            unsettledCodecs++;
+            sink.add(
+              _SettleTrackingCodec(codec, () {
+                unsettledCodecs--;
+                detachLater();
+              }),
+            );
+          },
+          handleDone: (sink) {
+            sink.close();
+            loadingDone = true;
+            detachLater();
+          },
+        ),
+      );
+    }
+
+    completer = MultiImageStreamCompleter(
+      codec: codec,
       chunkEvents: chunkEvents.stream,
       scale: key.scale,
       minFrameDuration: key.minFrameDuration,
@@ -147,17 +181,14 @@ class CachedNetworkImageProvider
     );
 
     if (errorListener != null) {
-      imageStreamCompleter.addListener(
-        ImageStreamListener(
-          (image, synchronousCall) {},
-          onError: (Object error, StackTrace? trace) {
-            errorListener?.call(error);
-          },
-        ),
-      );
+      listener = ImageStreamListener((image, _) {
+        image.dispose();
+        maybeDetach();
+      }, onError: (Object error, _) => errorListener(error));
+      completer.addListener(listener);
     }
 
-    return imageStreamCompleter;
+    return completer;
   }
 
   Stream<ui.Codec> _loadImageAsync(
@@ -205,4 +236,35 @@ class CachedNetworkImageProvider
   String toString() =>
       'CachedNetworkImageProvider("$url", scale: $scale'
       '${minFrameDuration == null ? '' : ', minFrameDuration: $minFrameDuration'})';
+}
+
+/// Calls [_onSettled] once the first frame has decoded or failed, or when the
+/// codec is disposed before that.
+class _SettleTrackingCodec implements ui.Codec {
+  _SettleTrackingCodec(this._codec, this._onSettled);
+
+  final ui.Codec _codec;
+  void Function()? _onSettled;
+
+  void _settle() {
+    final onSettled = _onSettled;
+    _onSettled = null;
+    onSettled?.call();
+  }
+
+  @override
+  int get frameCount => _codec.frameCount;
+
+  @override
+  int get repetitionCount => _codec.repetitionCount;
+
+  @override
+  Future<ui.FrameInfo> getNextFrame() =>
+      Future.sync(_codec.getNextFrame).whenComplete(_settle);
+
+  @override
+  void dispose() {
+    _settle();
+    _codec.dispose();
+  }
 }
