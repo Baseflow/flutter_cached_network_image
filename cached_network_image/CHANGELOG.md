@@ -1,3 +1,7 @@
+## [4.1.3] - 2026-12-29
+
+* Fix a refreshed image never being shown when a stale animated image had stopped on a frame decode error.
+
 ## [4.1.2] - 2026-12-16
 
 * Lower `material_ui` to `^1.2.0`, so the package resolves again on Flutter 3.44. `material_ui` 1.3.0 is retracted and later versions require Flutter 3.47.
