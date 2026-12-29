@@ -4,7 +4,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show Codec, FrameInfo;
+import 'dart:ui' show Codec, FrameInfo, Image;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/painting.dart';
@@ -327,6 +327,237 @@ void main() {
 
     expect((await imageInfo.future).debugLabel, url);
   }, skip: isBrowser); // Browser loads images through <img> not Http.
+
+  group('errorListener', () {
+    test('does not keep the image alive after listeners are removed', () async {
+      cacheManager.returns('live', kTransparentImage);
+      final provider = CachedNetworkImageProvider(
+        'live',
+        cacheManager: cacheManager,
+        errorListener: (_) {},
+      );
+      final completer = provider.resolve(ImageConfiguration.empty).completer!;
+      final listener = await _listenForImage(completer);
+      expect(imageCache.statusForKey(provider).live, true);
+
+      completer.removeListener(listener);
+      expect(imageCache.statusForKey(provider).live, false);
+    });
+
+    test(
+      'receives load errors without reporting them to FlutterError',
+      () async {
+        cacheManager.throwsNotFound('not-found');
+        final reported = _captureFlutterErrors();
+        final caught = Completer<Object>();
+        CachedNetworkImageProvider(
+          'not-found',
+          cacheManager: cacheManager,
+          errorListener: caught.complete,
+        ).resolve(ImageConfiguration.empty);
+
+        expect(await caught.future, isA<HttpExceptionWithStatus>());
+        expect(reported, isEmpty);
+      },
+    );
+
+    test('receives a refresh error after a stale image was shown', () async {
+      cacheManager.returnsStale('stale-404', kTransparentImage);
+      final reported = _captureFlutterErrors();
+      final caught = Completer<Object>();
+      final completer = CachedNetworkImageProvider(
+        'stale-404',
+        cacheManager: cacheManager,
+        errorListener: caught.complete,
+      ).resolve(ImageConfiguration.empty).completer!;
+      // The widget goes away before the refresh fails.
+      completer.removeListener(await _listenForImage(completer));
+
+      expect(await caught.future, isA<HttpExceptionWithStatus>());
+      expect(reported, isEmpty);
+    });
+
+    for (final staleCodec in ['decoded', 'animated', 'none']) {
+      test('receives a frame error from a refreshed file '
+          '(stale codec: $staleCodec)', () async {
+        // With no fake codecs, the engine decodes a refreshed PNG whose image
+        // data is corrupt, so its codec is created but its first frame fails.
+        final realCodecs = staleCodec == 'none';
+        cacheManager.returnsStale(
+          'refresh-decode',
+          kTransparentImage,
+          refreshedData: realCodecs
+              ? (List.of(kTransparentImage)..fillRange(41, 49, 0xFF))
+              : kTransparentImage,
+        );
+        final reported = _captureFlutterErrors();
+        final frameImage = await createTestImage();
+        addTearDown(frameImage.dispose);
+        final caught = Completer<Object>();
+        final provider = CachedNetworkImageProvider(
+          'refresh-decode',
+          cacheManager: cacheManager,
+          errorListener: caught.complete,
+        );
+        // The refreshed codec's first frame fails after the file stream has
+        // finished, while an animated stale image is still playing.
+        final completer = _loadWithCodecs(provider, [
+          if (staleCodec == 'animated')
+            _TestCodec(frameImage, frameCount: 2)
+          else
+            null,
+          if (realCodecs) null else _TestCodec(null, failAt: 1),
+        ]);
+        final listener = ImageStreamListener((image, _) => image.dispose());
+        completer.addListener(listener);
+        addTearDown(() => completer.removeListener(listener));
+
+        expect(await caught.future, isNotNull);
+        expect(reported, isEmpty);
+      });
+    }
+
+    test(
+      'is removed after a refreshed file replaces a failed animation',
+      () async {
+        cacheManager.returnsStale(
+          'refresh-after-frame-error',
+          kTransparentImage,
+          refreshedData: kTransparentImage,
+        );
+        final reported = _captureFlutterErrors();
+        final frameImage = await createTestImage();
+        addTearDown(frameImage.dispose);
+        final errors = <Object>[];
+        final provider = CachedNetworkImageProvider(
+          'refresh-after-frame-error',
+          cacheManager: cacheManager,
+          errorListener: errors.add,
+        );
+        // The stale animation stops when its third frame fails, after a frame
+        // timer has fired. The refreshed file is a valid image that comes later.
+        final completer = _loadWithCodecs(provider, [
+          _TestCodec(
+            frameImage,
+            frameCount: 3,
+            failAt: 3,
+            duration: const Duration(milliseconds: 30),
+          ),
+          null,
+        ]);
+        final refreshedShown = Completer<void>();
+        var images = 0;
+        final listener = ImageStreamListener((image, _) {
+          image.dispose();
+          // Two stale frames, then the refreshed image.
+          if (++images == 3) refreshedShown.complete();
+        }, onError: (_, _) {});
+        completer.addListener(listener);
+
+        await refreshedShown.future;
+        expect(errors, [isA<StateError>()]);
+        expect(reported, isEmpty);
+        // Let the provider's deferred detach run.
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(_removeLastListener(completer, listener), true);
+      },
+    );
+
+    test('that throws does not keep the completer alive', () async {
+      cacheManager.throwsNotFound('throws');
+      _captureFlutterErrors();
+      final completer = CachedNetworkImageProvider(
+        'throws',
+        cacheManager: cacheManager,
+        errorListener: (_) => throw StateError('listener failed'),
+      ).resolve(ImageConfiguration.empty).completer!;
+      final errorSeen = Completer<void>();
+      final listener = ImageStreamListener(
+        (image, _) => image.dispose(),
+        onError: (_, _) => errorSeen.complete(),
+      );
+      completer.addListener(listener);
+      await errorSeen.future;
+      // Let the loader's eviction and the provider's deferred detach run.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(_removeLastListener(completer, listener), true);
+    });
+
+    test('does not keep the completer alive after an empty stream', () async {
+      cacheManager.returnsNothing('empty');
+      final provider = CachedNetworkImageProvider(
+        'empty',
+        cacheManager: cacheManager,
+        errorListener: (_) {},
+      );
+      final completer = provider.resolve(ImageConfiguration.empty).completer!;
+      final listener = ImageStreamListener((image, _) => image.dispose());
+      completer.addListener(listener);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      // Nothing loaded, so the image cache still holds its pending listener.
+      imageCache.evict(provider);
+
+      expect(_removeLastListener(completer, listener), true);
+    });
+  }, skip: isBrowser); // Browser loads images through <img> not Http.
+}
+
+/// Sends FlutterError reports to the returned list until the test ends.
+List<FlutterErrorDetails> _captureFlutterErrors() {
+  final reported = <FlutterErrorDetails>[];
+  final previous = FlutterError.onError;
+  FlutterError.onError = reported.add;
+  addTearDown(() => FlutterError.onError = previous);
+  return reported;
+}
+
+/// Adds a listener to [completer] and waits for its first image.
+Future<ImageStreamListener> _listenForImage(
+  ImageStreamCompleter completer,
+) async {
+  final shown = Completer<void>();
+  final listener = ImageStreamListener(
+    (image, _) {
+      image.dispose();
+      if (!shown.isCompleted) shown.complete();
+    },
+    onError: (error, stack) {
+      if (!shown.isCompleted) shown.completeError(error, stack!);
+    },
+  );
+  completer.addListener(listener);
+  await shown.future;
+  return listener;
+}
+
+/// Loads [provider] with a decoder that returns [codecs] in order. A null
+/// entry decodes the downloaded bytes.
+ImageStreamCompleter _loadWithCodecs(
+  CachedNetworkImageProvider provider,
+  List<Codec?> codecs,
+) {
+  var decodes = 0;
+  return provider.loadImage(provider, (buffer, {getTargetSize}) async {
+    final codec = codecs[decodes++];
+    if (codec == null) {
+      return PaintingBinding.instance.instantiateImageCodecWithSize(buffer);
+    }
+    buffer.dispose();
+    return codec;
+  });
+}
+
+/// Removes [listener] and returns whether that left [completer] without
+/// listeners.
+bool _removeLastListener(
+  ImageStreamCompleter completer,
+  ImageStreamListener listener,
+) {
+  var lastListenerRemoved = false;
+  completer.addOnLastListenerRemovedCallback(() => lastListenerRemoved = true);
+  completer.removeListener(listener);
+  return lastListenerRemoved;
 }
 
 class FakeCodec implements Codec {
@@ -343,4 +574,48 @@ class FakeCodec implements Codec {
 
   @override
   int get repetitionCount => throw UnimplementedError();
+}
+
+/// A looping codec whose frame number [failAt] fails, 20ms after it is
+/// requested.
+class _TestCodec implements Codec {
+  _TestCodec(
+    this._image, {
+    this.frameCount = 1,
+    this.failAt,
+    this.duration = const Duration(milliseconds: 5),
+  });
+
+  final Image? _image;
+  final int? failAt;
+  final Duration duration;
+  var _frames = 0;
+
+  @override
+  final int frameCount;
+
+  @override
+  int get repetitionCount => -1;
+
+  @override
+  void dispose() {}
+
+  @override
+  Future<FrameInfo> getNextFrame() async {
+    if (++_frames == failAt) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      throw StateError('bad frame');
+    }
+    return _FakeFrameInfo(_image!.clone(), duration);
+  }
+}
+
+class _FakeFrameInfo implements FrameInfo {
+  _FakeFrameInfo(this.image, this.duration);
+
+  @override
+  final Image image;
+
+  @override
+  final Duration duration;
 }

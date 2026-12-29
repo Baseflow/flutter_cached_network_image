@@ -464,6 +464,54 @@ void main() {
     expect(refresh.disposeCount, 1);
   });
 
+  for (final refreshBeforeError in [false, true]) {
+    testWidgets(
+      'refresh after an animation stopped on a frame error is decoded '
+      '(refresh before error: $refreshBeforeError)',
+      (tester) async {
+        final fixture = AnimatedCompleterFixture();
+        await tester.idle();
+        fixture.codec.completeNextFrame(
+          FakeFrameInfo(const Duration(milliseconds: 200), image20x10.clone()),
+        );
+        await tester.idle();
+        await tester.pump();
+        fixture.codec.completeNextFrame(
+          FakeFrameInfo(
+            const Duration(milliseconds: 200),
+            image200x100.clone(),
+          ),
+        );
+        await tester.idle();
+        // The second frame waits on a timer, which then fires.
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(fixture.emittedImages, 2);
+        final refresh = MockCodec();
+        if (refreshBeforeError) {
+          fixture.codecStream.add(refresh);
+          await tester.idle();
+          expect(refresh.numFramesAsked, 0);
+        }
+        fixture.codec.failNextFrame('bad frame');
+        await tester.idle();
+        expect(tester.takeException(), 'bad frame');
+        if (!refreshBeforeError) {
+          fixture.codecStream.add(refresh);
+          await tester.idle();
+        }
+        expect(refresh.numFramesAsked, 1);
+        refresh.completeNextFrame(
+          FakeFrameInfo(Duration.zero, image300x100.clone()),
+        );
+        await tester.idle();
+        expect(fixture.emittedImages, 3);
+        fixture.completer.removeListener(fixture.listener);
+        expect(refresh.disposeCount, 1);
+      },
+    );
+  }
+
   for (final pendingIsActive in [false, true]) {
     testWidgets(
       'repeated pending codec is disposed once (active: $pendingIsActive)',

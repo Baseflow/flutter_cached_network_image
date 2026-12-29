@@ -1,3 +1,11 @@
+## [4.1.4] - 2026-12-29
+
+* Fix a memory leak when `errorListener` is set: the provider registered a listener on the image stream that was never removed, so images stayed alive in the image cache after their widgets were disposed. The listener is now removed once loading has finished. `errorListener` still receives load errors, including a refresh that fails to download or decode after a stale cached image was shown, and they are still not reported to `FlutterError.onError`. Errors decoding later frames of an animated image are no longer forwarded to it.
+
+## [4.1.3] - 2026-12-29
+
+* Fix a refreshed image never being shown when a stale animated image had stopped on a frame decode error.
+
 ## [4.1.2] - 2026-12-16
 
 * Lower `material_ui` to `^1.2.0`, so the package resolves again on Flutter 3.44. `material_ui` 1.3.0 is retracted and later versions require Flutter 3.47.
