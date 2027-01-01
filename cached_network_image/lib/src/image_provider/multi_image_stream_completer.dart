@@ -165,6 +165,12 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
     _timer = Timer(delay * timeDilation, _scheduleAppFrame);
   }
 
+  bool _isAnimationComplete() {
+    final codec = _codec!;
+    return codec.repetitionCount != -1 &&
+        _framesEmitted ~/ codec.frameCount > codec.repetitionCount;
+  }
+
   bool _isFirstFrame() {
     return _frameDuration == null;
   }
@@ -233,7 +239,8 @@ class MultiImageStreamCompleter extends ImageStreamCompleter {
       if (_nextFrame != null) {
         // Show the frame decoded while nobody listened instead of skipping it.
         _scheduleAppFrame();
-      } else if (_framesEmitted == 0 || _codec!.frameCount > 1) {
+      } else if (_framesEmitted == 0 ||
+          (_codec!.frameCount > 1 && !_isAnimationComplete())) {
         _decodeNextFrameAndSchedule();
       }
     }
